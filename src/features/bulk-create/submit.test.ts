@@ -9,7 +9,8 @@ function batch() {
   d.epicId = "100";
   d.featureId = "120";
   d.assignee = "ahmed@example.com";
-  d.destination = "current";
+  d.destination = "specific";
+  d.iterationId = "s12";
   d.stories[0].title = "Story";
   d.stories[0].tasks = [{ ...newTask(), title: "Task", hours: 3 }];
   return d;
