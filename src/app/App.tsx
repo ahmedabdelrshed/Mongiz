@@ -21,6 +21,7 @@ import {
 import { useWorkspace } from "./Workspace";
 import { BulkCreatePage } from "../features/bulk-create/BulkCreatePage";
 import { MyWorkPage } from "../features/my-work/MyWorkPage";
+import { AddTasksPage } from "../features/add-tasks/AddTasksPage";
 import { MoveStoriesPage } from "../features/move-stories/MoveStoriesPage";
 import { StoryPointsPage } from "../features/story-points/StoryPointsPage";
 import { TemplatesPage } from "../features/templates/TemplatesPage";
@@ -39,6 +40,7 @@ export function App() {
     { to: "/work", name: "My work", icon: ListTodo },
     { to: "/today", name: "Today’s plan", icon: Sun },
     { to: "/create", name: "Create stories", icon: Layers },
+    { to: "/add-tasks", name: "Add tasks", icon: ListTodo },
     { to: "/move-stories", name: "Move stories", icon: ArrowRightLeft },
     { to: "/story-points", name: "Story points", icon: Gauge },
     { to: "/templates", name: "Task templates", icon: Copy },
@@ -139,6 +141,16 @@ export function App() {
           {w.error && <Notice tone="error">{w.error.message}</Notice>}
           <PageEntry key={location.pathname}>
             <Routes>
+              <Route
+                path="/add-tasks"
+                element={
+                  w.account ? (
+                    <AddTasksPage />
+                  ) : (
+                    <Navigate to="/settings" replace />
+                  )
+                }
+              />
               <Route
                 path="/story-points"
                 element={

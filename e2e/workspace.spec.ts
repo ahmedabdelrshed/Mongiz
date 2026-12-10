@@ -6,6 +6,83 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-10-07T12:00:00Z"));
 });
 
+test("Add tasks creates children for an existing backlog story on desktop and mobile", async ({
+  page,
+}, testInfo) => {
+  const { calls } = await azureFixture(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await navigate(page, "Add tasks");
+  await page.getByLabel("Project for existing story").selectOption("project1");
+  await page.getByLabel("Backlog story").selectOption("10");
+  await expect(page.getByLabel("Story 1 task 1 title")).toHaveValue(
+    "Implement frontend requirements",
+  );
+  await page
+    .getByLabel("Story 1 task 1 title")
+    .fill("Build existing story frontend");
+  await page
+    .getByLabel("Story 1 task 1 assignee")
+    .selectOption("sara@example.com");
+  await page.getByLabel("Story 1 task 1 hours").fill("2.5");
+  await page.screenshot({
+    path: testInfo.outputPath("add-tasks-desktop.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const control of [
+    page.getByLabel("Backlog story"),
+    page.getByLabel("Story 1 task 1 title"),
+    page.getByLabel("Story 1 task 1 assignee"),
+    page.getByLabel("Story 1 task 1 hours"),
+  ]) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  }
+  await page.screenshot({
+    path: testInfo.outputPath("add-tasks-mobile.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Review tasks", exact: true }).click();
+  expect(
+    calls.filter((call) => call.url.includes("/workitems/$")),
+  ).toHaveLength(0);
+  await page.getByRole("button", { name: "Create tasks", exact: true }).click();
+  await expect(
+    page.getByText("9 of 9 tasks created under story #10."),
+  ).toBeVisible();
+  const created = calls.filter((call) => call.url.includes("/workitems/$"));
+  expect(created).toHaveLength(9);
+  for (const call of created) {
+    expect(call.url).toContain("/project1/_apis/wit/workitems/$Task");
+    expect(call.body).toEqual(
+      expect.arrayContaining([
+        { op: "add", path: "/fields/System.IterationPath", value: "OMS" },
+        {
+          op: "add",
+          path: "/relations/-",
+          value: {
+            rel: "System.LinkTypes.Hierarchy-Reverse",
+            url: "https://dev.azure.com/company/_apis/wit/workItems/10",
+          },
+        },
+      ]),
+    );
+  }
+  expect(created[0].body).toContainEqual({
+    op: "add",
+    path: "/fields/System.AssignedTo",
+    value: "sara@example.com",
+  });
+  expect(created[0].body).toContainEqual({
+    op: "add",
+    path: "/fields/Microsoft.VSTS.Scheduling.OriginalEstimate",
+    value: 2.5,
+  });
+  expect(errors).toEqual([]);
+});
+
 test("Story points navigation loads a project, filters stories and saves each project's estimation field on desktop and mobile", async ({
   page,
 }, testInfo) => {

@@ -51,6 +51,7 @@ function mapped(x: RawItem): WorkItem {
         ? f["System.AssignedTo"]
         : (f["System.AssignedTo"]?.uniqueName ?? ""),
     iteration: f["System.IterationPath"],
+    areaPath: f["System.AreaPath"],
     parentId: parent ? Number(parent.url.split("/").pop()) : undefined,
     estimate: f[fields.estimate],
     remaining: f[fields.remaining],

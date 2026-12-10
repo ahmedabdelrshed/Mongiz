@@ -123,6 +123,9 @@ function changed(item: WorkItem, values: Record<string, unknown>): WorkItem {
       case "System.IterationPath":
         x.iteration = String(val);
         break;
+      case "System.AreaPath":
+        x.areaPath = String(val);
+        break;
       case "System.Tags":
         x.tags = String(val);
         break;

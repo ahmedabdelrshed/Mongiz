@@ -75,6 +75,7 @@ export interface Metadata {
 }
 export interface WorkItem {
   project?: string;
+  areaPath?: string;
   isTask?: boolean;
   isStory?: boolean;
   id: number;
