@@ -10,31 +10,34 @@ test("Add tasks creates children for an existing backlog story on desktop and mo
   page,
 }, testInfo) => {
   const { calls } = await azureFixture(page);
+  await page.route("**/teamsettings?*", (route) =>
+    route.fulfill({ json: { backlogIteration: { path: "" } } }),
+  );
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await navigate(page, "Add tasks");
   await page.getByLabel("Project for existing story").selectOption("project1");
-  await page.getByLabel("Backlog story").selectOption("10");
-  await expect(page.getByLabel("Story 1 task 1 title")).toHaveValue(
+  await page.getByRole("checkbox", { name: /Select story #10:/ }).check();
+  await expect(page.getByLabel("Shared task 1 title")).toHaveValue(
     "Implement frontend requirements",
   );
   await page
-    .getByLabel("Story 1 task 1 title")
+    .getByLabel("Shared task 1 title")
     .fill("Build existing story frontend");
   await page
-    .getByLabel("Story 1 task 1 assignee")
+    .getByLabel("Shared task 1 assignee")
     .selectOption("sara@example.com");
-  await page.getByLabel("Story 1 task 1 hours").fill("2.5");
+  await page.getByLabel("Shared task 1 hours").fill("2.5");
   await page.screenshot({
     path: testInfo.outputPath("add-tasks-desktop.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
   for (const control of [
-    page.getByLabel("Backlog story"),
-    page.getByLabel("Story 1 task 1 title"),
-    page.getByLabel("Story 1 task 1 assignee"),
-    page.getByLabel("Story 1 task 1 hours"),
+    page.getByRole("checkbox", { name: /Select story #10:/ }),
+    page.getByLabel("Shared task 1 title"),
+    page.getByLabel("Shared task 1 assignee"),
+    page.getByLabel("Shared task 1 hours"),
   ]) {
     const bounds = (await control.boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -50,7 +53,7 @@ test("Add tasks creates children for an existing backlog story on desktop and mo
   ).toHaveLength(0);
   await page.getByRole("button", { name: "Create tasks", exact: true }).click();
   await expect(
-    page.getByText("9 of 9 tasks created under story #10."),
+    page.getByText("9 of 9 tasks created across 1 story."),
   ).toBeVisible();
   const created = calls.filter((call) => call.url.includes("/workitems/$"));
   expect(created).toHaveLength(9);
@@ -81,6 +84,114 @@ test("Add tasks creates children for an existing backlog story on desktop and mo
     value: 2.5,
   });
   expect(errors).toEqual([]);
+});
+
+test("Add tasks virtualizes a large backlog and adds shared tasks to stories selected across scrolling and search", async ({
+  page,
+}, testInfo) => {
+  const { calls } = await azureFixture(page);
+  const ids = Array.from({ length: 500 }, (_, index) => 5000 + index);
+  await page.route("**/_apis/wit/wiql?*", async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (!query.includes("ORDER BY [System.Id]")) return route.fallback();
+    await route.fulfill({ json: { workItems: ids.map((id) => ({ id })) } });
+  });
+  await page.route("**/_apis/wit/workitemsbatch?*", async (route) => {
+    const { ids: requested } = route.request().postDataJSON() as {
+      ids: number[];
+    };
+    if (!requested.every((id) => id >= 5000)) return route.fallback();
+    await route.fulfill({
+      json: {
+        value: requested.map((id) => ({
+          id,
+          rev: 1,
+          fields: {
+            "System.Title": `Backlog story ${id}`,
+            "System.WorkItemType": "User Story",
+            "System.TeamProject": "OMS",
+            "System.State": "New",
+            "System.AssignedTo":
+              id === 5000 ? "sara@example.com" : "ahmed@example.com",
+            "System.IterationPath": "OMS",
+            "System.AreaPath": `OMS\\Area ${id}`,
+          },
+        })),
+      },
+    });
+  });
+  await navigate(page, "Add tasks");
+  await page.getByLabel("Project for existing story").selectOption("project1");
+  const table = page.getByRole("table", { name: "Backlog stories" });
+  await expect(table).toHaveAttribute("aria-rowcount", "501");
+  expect(await table.getByRole("row").count()).toBeLessThan(30);
+  await page.getByRole("checkbox", { name: /Select story #5000:/ }).check();
+  const rows = page.getByRole("rowgroup", { name: "Backlog story rows" });
+  await rows.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await page.getByRole("checkbox", { name: /Select story #5499:/ }).check();
+  await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+  await page.getByLabel("Search backlog stories").fill("5499");
+  await expect(
+    page.getByRole("checkbox", { name: /Select story #5499:/ }),
+  ).toBeChecked();
+  await expect(page.getByText(/1 selected outside search/)).toBeVisible();
+  await page.getByLabel("Search backlog stories").clear();
+  await rows.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(
+    page.getByRole("checkbox", { name: /Select story #5000:/ }),
+  ).toBeChecked();
+  await page.screenshot({
+    path: testInfo.outputPath("shared-tasks-desktop.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.screenshot({
+    path: testInfo.outputPath("shared-tasks-mobile.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Review tasks", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Review tasks" }),
+  ).toContainText("18 new tasks");
+  await page.getByRole("button", { name: "Create tasks", exact: true }).click();
+  await expect(
+    page.getByText("18 of 18 tasks created across 2 stories."),
+  ).toBeVisible();
+  const created = calls.filter((call) => call.url.includes("/workitems/$"));
+  expect(created).toHaveLength(18);
+  for (const [index, id] of [5000, 5499].entries()) {
+    for (const call of created.slice(index * 9, (index + 1) * 9)) {
+      expect(call.body).toEqual(
+        expect.arrayContaining([
+          {
+            op: "add",
+            path: "/fields/System.AreaPath",
+            value: `OMS\\Area ${id}`,
+          },
+          {
+            op: "add",
+            path: "/fields/System.AssignedTo",
+            value: id === 5000 ? "sara@example.com" : "ahmed@example.com",
+          },
+          {
+            op: "add",
+            path: "/relations/-",
+            value: {
+              rel: "System.LinkTypes.Hierarchy-Reverse",
+              url: `https://dev.azure.com/company/_apis/wit/workItems/${id}`,
+            },
+          },
+        ]),
+      );
+    }
+  }
 });
 
 test("Story points navigation loads a project, filters stories and saves each project's estimation field on desktop and mobile", async ({
@@ -333,6 +444,7 @@ async function azureFixture(
       else if (/\/_apis\/projects\/project[12]$/.test(path))
         response = {
           id: second ? "project2" : "project1",
+          name: second ? "Platform" : "OMS",
           defaultTeam: { id: second ? "team2" : "team1", name: "Default team" },
         };
       else if (path.includes("/descriptors/"))

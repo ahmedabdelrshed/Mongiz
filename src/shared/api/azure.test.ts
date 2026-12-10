@@ -13,6 +13,76 @@ const auth = {
   authorizationHeader: async () => "Bearer test-access-token",
 } as AuthSession;
 afterEach(() => vi.unstubAllGlobals());
+it.each([
+  ["", "ProductionManagement - OMS"],
+  ["\\Release 1", "ProductionManagement - OMS\\Release 1"],
+  ["ProductionManagement - OMS", "ProductionManagement - OMS"],
+  [
+    "ProductionManagement - OMS\\Release 1",
+    "ProductionManagement - OMS\\Release 1",
+  ],
+])(
+  "normalizes team backlog path %j for creation and work metadata",
+  async (path, expected) => {
+    const project = { id: "project-guid", name: "ProductionManagement - OMS" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const pathname = new URL(url).pathname;
+        let response: unknown;
+        if (pathname.endsWith("/workitemtypecategories"))
+          response = {
+            value: [
+              ["Microsoft.RequirementCategory", "User Story"],
+              ["Microsoft.TaskCategory", "Task"],
+              ["Microsoft.EpicCategory", "Epic"],
+              ["Microsoft.FeatureCategory", "Feature"],
+            ].map(([referenceName, name]) => ({
+              referenceName,
+              defaultWorkItemType: { name },
+            })),
+          };
+        else if (pathname.endsWith("/workitemtypes"))
+          response = { value: [{ name: "User Story" }] };
+        else if (pathname.includes("/workitemtypes/"))
+          response = { fields: [], states: [{ name: "New" }] };
+        else if (pathname.endsWith("/teamsettings"))
+          response = { backlogIteration: { path } };
+        else if (pathname.endsWith("/iterations"))
+          response = {
+            value: [
+              {
+                id: "sprint",
+                name: "Sprint 1",
+                path: "\\Sprint 1",
+                attributes: {},
+              },
+            ],
+          };
+        else if (pathname.endsWith("/teamfieldvalues"))
+          response = { defaultValue: project.name };
+        else if (pathname.endsWith("/wiql")) response = { workItems: [] };
+        else if (pathname.endsWith("/_apis/projects/project-guid"))
+          response = { ...project, defaultTeam: { id: "team", name: "Team" } };
+        else if (pathname.includes("/descriptors/"))
+          response = { value: "project-scope" };
+        else if (pathname.endsWith("/graph/users")) response = { value: [] };
+        else throw new Error(`Unexpected request: ${url}`);
+        return new Response(JSON.stringify(response));
+      }),
+    );
+    const repo = new AzureRepository(
+      { ...settings, project: project.id },
+      auth,
+    );
+    const creation = await repo.metadata();
+    expect(creation.backlogPath).toBe(expected);
+    expect(creation.iterations[0].path).toBe(`${project.name}\\Sprint 1`);
+    const work = await repo.workMetadata([project]);
+    expect(work.projectConfigs?.[project.name].backlogPath).toBe(expected);
+    expect(work.iterations[0].path).toBe(`${project.name}\\Sprint 1`);
+  },
+);
 it("links a pull request once and uses the current work item revision", async () => {
   const artifactId = "vstfs:///Git/PullRequestId/project%2frepo%2f42";
   const item = {

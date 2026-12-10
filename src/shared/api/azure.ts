@@ -61,6 +61,11 @@ function mapped(x: RawItem): WorkItem {
   };
 }
 const escape = (s: string) => s.replace(/'/g, "''");
+// Team settings use relative paths (including "" for the root), whereas
+// System.IterationPath contains the project name.
+function teamIterationPath(path: string, projectName: string) {
+  return !path || path.startsWith("\\") ? projectName + path : path;
+}
 export class AzureRepository implements Repository {
   private base: string;
   private project: string;
@@ -380,7 +385,10 @@ export class AzureRepository implements Repository {
               const settings = await repo.request<{
                 backlogIteration: { path: string };
               }>(path);
-              config.backlogPath = settings.backlogIteration.path;
+              config.backlogPath = teamIterationPath(
+                settings.backlogIteration.path,
+                project.name,
+              );
               const sprints = await repo.request<{
                 value: {
                   id: string;
@@ -398,7 +406,7 @@ export class AzureRepository implements Repository {
                   const iteration = {
                     id: s.id,
                     name: s.name,
-                    path: s.path,
+                    path: teamIterationPath(s.path, project.name),
                     current: s.attributes.timeFrame === "current",
                     startDate: s.attributes.startDate,
                     finishDate: s.attributes.finishDate,
@@ -588,6 +596,19 @@ export class AzureRepository implements Repository {
         this.request<{ defaultValue: string }>(`${teamPath}/teamfieldvalues`),
         this.projectPeople(),
       ]);
+    const teamPaths = [
+      teamSettings.backlogIteration.path,
+      ...iterations.value.map((iteration) => iteration.path),
+    ];
+    let projectName = "";
+    if (teamPaths.some((path) => !path || path.startsWith("\\"))) {
+      const project = await this.request<{ name: string }>(
+        `_apis/projects/${this.project}`,
+      );
+      if (!project.name)
+        throw new Error("Azure did not return the selected project's name.");
+      projectName = project.name;
+    }
     const category = (ref: string) =>
       categories.value.find((c) => c.referenceName === ref)?.defaultWorkItemType
         .name;
@@ -640,14 +661,17 @@ export class AzureRepository implements Repository {
         const iteration = {
           id: i.id,
           name: i.name,
-          path: i.path,
+          path: teamIterationPath(i.path, projectName),
           current: i.attributes.timeFrame === "current",
           startDate: i.attributes.startDate,
           finishDate: i.attributes.finishDate,
         };
         return { ...iteration, current: isIterationCurrent(iteration) };
       }),
-      backlogPath: teamSettings.backlogIteration.path,
+      backlogPath: teamIterationPath(
+        teamSettings.backlogIteration.path,
+        projectName,
+      ),
       areaPath: teamField.defaultValue,
       storyType,
       taskType,

@@ -23,6 +23,8 @@ export function StoryTasksEditor({
   disabled,
   onChange,
   firstTasks = [],
+  labelPrefix = `Story ${index + 1}`,
+  inheritAssigneeLabel,
 }: {
   story: StoryDraft;
   index: number;
@@ -35,6 +37,8 @@ export function StoryTasksEditor({
   disabled: boolean;
   onChange: (story: StoryDraft) => void;
   firstTasks?: StoryDraft["tasks"];
+  labelPrefix?: string;
+  inheritAssigneeLabel?: string;
 }) {
   return (
     <>
@@ -49,7 +53,7 @@ export function StoryTasksEditor({
           <div className="task-row">
             <div className="task-title-editor">
               <input
-                aria-label={`Story ${index + 1} task ${i + 1} title`}
+                aria-label={`${labelPrefix} task ${i + 1} title`}
                 disabled={disabled}
                 placeholder="Task title"
                 value={effectiveTitle(task, { taskTitles })}
@@ -73,7 +77,7 @@ export function StoryTasksEditor({
                   type="button"
                   className="estimate-inheritance"
                   disabled={disabled || task.inheritTitle === true}
-                  aria-label={`Restore shared title for story ${index + 1} task ${i + 1}`}
+                  aria-label={`Restore shared title for ${labelPrefix.toLowerCase()} task ${i + 1}`}
                   onClick={() =>
                     onChange({
                       ...story,
@@ -88,7 +92,7 @@ export function StoryTasksEditor({
               )}
             </div>
             <select
-              aria-label={`Story ${index + 1} task ${i + 1} assignee`}
+              aria-label={`${labelPrefix} task ${i + 1} assignee`}
               disabled={disabled}
               value={task.assignee}
               onChange={(e) =>
@@ -101,21 +105,27 @@ export function StoryTasksEditor({
               }
             >
               <option value="inherit">
-                {task.defaultTaskKey ? "Shared task assignee" : "Same assignee"}{" "}
-                ·{" "}
-                {people.find(
-                  (p) =>
-                    p.identity ===
-                    effectiveAssignee(
-                      { ...task, assignee: "inherit" },
-                      { assignee, taskAssignees },
-                    ),
-                )?.name ||
-                  effectiveAssignee(
-                    { ...task, assignee: "inherit" },
-                    { assignee, taskAssignees },
-                  ) ||
-                  "Unassigned"}
+                {inheritAssigneeLabel ?? (
+                  <>
+                    {task.defaultTaskKey
+                      ? "Shared task assignee"
+                      : "Same assignee"}{" "}
+                    ·{" "}
+                    {people.find(
+                      (p) =>
+                        p.identity ===
+                        effectiveAssignee(
+                          { ...task, assignee: "inherit" },
+                          { assignee, taskAssignees },
+                        ),
+                    )?.name ||
+                      effectiveAssignee(
+                        { ...task, assignee: "inherit" },
+                        { assignee, taskAssignees },
+                      ) ||
+                      "Unassigned"}
+                  </>
+                )}
               </option>
               <option value="">Unassigned</option>
               {people.map((p) => (
@@ -131,7 +141,7 @@ export function StoryTasksEditor({
                 max="10000"
                 step="0.1"
                 disabled={disabled}
-                aria-label={`Story ${index + 1} task ${i + 1} hours`}
+                aria-label={`${labelPrefix} task ${i + 1} hours`}
                 value={effectiveHours(task, { taskEstimates })}
                 onChange={(e) =>
                   onChange({
@@ -156,7 +166,7 @@ export function StoryTasksEditor({
                   type="button"
                   className="estimate-inheritance"
                   disabled={disabled || task.inheritEstimate === true}
-                  aria-label={`Restore shared estimate for story ${index + 1} task ${i + 1}`}
+                  aria-label={`Restore shared estimate for ${labelPrefix.toLowerCase()} task ${i + 1}`}
                   onClick={() =>
                     onChange({
                       ...story,
@@ -174,7 +184,7 @@ export function StoryTasksEditor({
               className="icon danger"
               type="button"
               disabled={disabled}
-              aria-label={`Remove story ${index + 1} task ${i + 1}`}
+              aria-label={`Remove ${labelPrefix.toLowerCase()} task ${i + 1}`}
               onClick={() =>
                 onChange({
                   ...story,

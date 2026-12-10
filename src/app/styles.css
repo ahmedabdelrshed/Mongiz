@@ -1051,6 +1051,59 @@ legend {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.add-tasks-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.selection-controls.add-tasks-selection-controls > .muted {
+  display: block;
+  flex: 1 1 240px;
+  text-align: right;
+}
+.add-tasks-table {
+  min-width: 820px;
+}
+.add-tasks-table-row {
+  display: grid;
+  grid-template-columns: 44px minmax(230px, 1fr) 100px 170px 100px 150px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.add-tasks-table-row > [role="cell"],
+.add-tasks-table-row > [role="columnheader"] {
+  min-width: 0;
+  padding: 8px 10px;
+}
+.add-tasks-table-row[data-selected="true"] {
+  background: var(--soft);
+}
+.add-tasks-table-row:hover {
+  background: var(--hover);
+}
+.add-tasks-table-head {
+  min-height: 44px;
+  background: var(--sidebar);
+  color: var(--muted);
+  font-weight: 600;
+}
+.add-tasks-table-body {
+  overscroll-behavior: contain;
+}
+.add-tasks-story-title strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 18px;
+}
+.add-tasks-assignee {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .virtual-story,
 .virtual-task {
   background: var(--surface);
